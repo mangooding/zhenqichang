@@ -1,18 +1,41 @@
-// App.tsx - 真气场主应用
-import React, { useState } from 'react';
+// App.tsx - 真气场主应用（本地存储版本，无需Supabase）
+import React, { useState, useEffect } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, SafeAreaView } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { HomeView } from './components/HomeView';
 import { PracticeTimer } from './components/PracticeTimer';
 import { StatsView } from './components/StatsView';
+import { getStats, addRecord, UserStats } from './lib/storage';
 
 type Screen = 'home' | 'practice' | 'stats';
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<Screen>('home');
-  const [currentStreak, setCurrentStreak] = useState(0);
-  const [qiValue, setQiValue] = useState(0);
-  const [totalSessions, setTotalSessions] = useState(0);
+  const [stats, setStats] = useState<UserStats>({
+    totalSessions: 0,
+    totalMinutes: 0,
+    currentStreak: 0,
+    maxStreak: 0,
+    lastPracticeDate: null,
+    qiValue: 0,
+  });
+  const [isLoading, setIsLoading] = useState(true);
+
+  // 加载统计数据
+  useEffect(() => {
+    loadStats();
+  }, []);
+
+  const loadStats = async () => {
+    try {
+      const userStats = await getStats();
+      setStats(userStats);
+    } catch (error) {
+      console.error('Error loading stats:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   // 开始修炼
   const handleStartPractice = () => {
@@ -20,12 +43,15 @@ export default function App() {
   };
 
   // 修炼完成
-  const handlePracticeComplete = (duration: number) => {
-    // 更新统计数据
-    setTotalSessions(prev => prev + 1);
-    setQiValue(prev => prev + 10);
-    // TODO: 这里应该检查是否是连续打卡
-    setCurrentStreak(prev => prev + 1);
+  const handlePracticeComplete = async (duration: number) => {
+    try {
+      // 保存记录
+      await addRecord(duration);
+      // 重新加载统计数据
+      await loadStats();
+    } catch (error) {
+      console.error('Error completing practice:', error);
+    }
     
     // 返回首页
     setCurrentScreen('home');
@@ -53,12 +79,22 @@ export default function App() {
         return (
           <HomeView
             onStartPractice={handleStartPractice}
-            currentStreak={currentStreak}
-            qiValue={qiValue}
+            currentStreak={stats.currentStreak}
+            qiValue={stats.qiValue}
           />
         );
     }
   };
+
+  if (isLoading) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.loadingContainer}>
+          <Text style={styles.loadingText}>真气场加载中...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -102,6 +138,15 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
+  },
+  loadingContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadingText: {
+    fontSize: 18,
+    color: '#666',
   },
   tabBar: {
     flexDirection: 'row',

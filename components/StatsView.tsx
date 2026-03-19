@@ -1,33 +1,46 @@
-// components/StatsView.tsx - 统计页面
+// components/StatsView.tsx - 统计页面（本地存储版本）
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
-import { supabase } from '../lib/supabase';
-
-interface Stats {
-  totalSessions: number;
-  totalMinutes: number;
-  currentStreak: number;
-  maxStreak: number;
-  weeklySessions: number[]; // 最近7天
-}
+import { getStats, getWeeklyData, UserStats } from '../lib/storage';
 
 export function StatsView() {
-  const [stats, setStats] = useState<Stats>({
+  const [stats, setStats] = useState<UserStats>({
     totalSessions: 0,
     totalMinutes: 0,
     currentStreak: 0,
     maxStreak: 0,
-    weeklySessions: [0, 0, 0, 0, 0, 0, 0],
+    lastPracticeDate: null,
+    qiValue: 0,
   });
+  const [weeklyData, setWeeklyData] = useState<number[]>([0, 0, 0, 0, 0, 0, 0]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  // 加载统计数据（本地存储版本，不依赖Supabase）
   useEffect(() => {
-    // TODO: 后续接入Supabase后，从云端获取真实数据
-    // 目前使用模拟数据展示界面
+    loadData();
   }, []);
 
-  // 计算真气值（游戏化积分）
-  const qiValue = stats.totalSessions * 10 + stats.currentStreak * 5;
+  const loadData = async () => {
+    try {
+      const [userStats, weekData] = await Promise.all([
+        getStats(),
+        getWeeklyData(),
+      ]);
+      setStats(userStats);
+      setWeeklyData(weekData);
+    } catch (error) {
+      console.error('Error loading stats:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <Text style={styles.loadingText}>加载中...</Text>
+      </View>
+    );
+  }
 
   return (
     <ScrollView style={styles.container}>
@@ -35,7 +48,7 @@ export function StatsView() {
         <Text style={styles.title}>修炼数据</Text>
         <View style={styles.qiBadge}>
           <Text style={styles.qiLabel}>真气值</Text>
-          <Text style={styles.qiValue}>{qiValue}</Text>
+          <Text style={styles.qiValue}>{stats.qiValue}</Text>
         </View>
       </View>
 
@@ -69,8 +82,8 @@ export function StatsView() {
               <View
                 style={[
                   styles.dayBar,
-                  { height: Math.max(20, stats.weeklySessions[index] * 20) },
-                  stats.weeklySessions[index] > 0 && styles.dayBarActive,
+                  { height: Math.max(20, weeklyData[index] * 20) },
+                  weeklyData[index] > 0 && styles.dayBarActive,
                 ]}
               />
               <Text style={styles.dayLabel}>{day}</Text>
@@ -83,6 +96,8 @@ export function StatsView() {
         <Text style={styles.tipTitle}>💡 修炼小贴士</Text>
         <Text style={styles.tipText}>
           每天坚持3分钟，7天即可打通基础经脉。坚持21天，形成稳定习惯。
+          {'\n\n'}
+          真气值计算：每次修炼+10点，连续打卡额外+5点。
         </Text>
       </View>
     </ScrollView>
@@ -93,6 +108,15 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#f5f5f5',
+  },
+  loadingContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadingText: {
+    fontSize: 16,
+    color: '#666',
   },
   header: {
     flexDirection: 'row',
